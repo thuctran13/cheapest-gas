@@ -82,17 +82,18 @@
   }
   .updated .dot{width:8px; height:8px; border-radius:50%; background:var(--green); flex:0 0 auto}
 
-  .pills{display:flex; gap:9px; flex-wrap:wrap; margin-bottom:8px}
+  .pills{display:flex; gap:6px; flex-wrap:nowrap; margin-bottom:8px}
   .pill{
-    display:inline-flex; align-items:center; gap:8px;
+    display:inline-flex; align-items:center; gap:5px; min-width:0; flex:0 1 auto;
     background:var(--surface); border:1px solid var(--hair);
-    border-radius:999px; padding:8px 14px;
-    font-size:15.5px; font-weight:700; color:var(--ink);
-    box-shadow:var(--shadow-sm); white-space:nowrap;
+    border-radius:999px; padding:7px 10px;
+    font-size:14px; font-weight:700; color:var(--ink);
+    box-shadow:var(--shadow-sm); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
   }
+  .pill span{overflow:hidden; text-overflow:ellipsis}
   .pill:active{transform:scale(.97)}
-  .pill svg{width:18px; height:18px; flex:0 0 auto}
-  .pill .chev{width:14px; height:14px; color:var(--ink-soft)}
+  .pill svg{width:15px; height:15px; flex:0 0 auto}
+  .pill .chev{width:11px; height:11px; color:var(--ink-soft)}
 
   .stations{margin-top:6px}
   .row{
@@ -155,12 +156,12 @@
   }
   .map-pills{
     position:absolute; top:calc(60px + env(safe-area-inset-top)); left:0; right:0; z-index:10;
-    display:flex; justify-content:center; gap:9px; pointer-events:none; padding:0 12px;
+    display:flex; justify-content:center; gap:6px; flex-wrap:nowrap; pointer-events:none; padding:0 12px;
   }
-  .map-pills .pill{pointer-events:auto; padding:7px 13px; font-size:15px; gap:6px;
+  .map-pills .pill{pointer-events:auto; padding:7px 11px; font-size:14px; gap:5px;
     background:color-mix(in srgb, var(--surface) 78%, transparent);
     -webkit-backdrop-filter:blur(14px) saturate(1.4); backdrop-filter:blur(14px) saturate(1.4)}
-  .map-pills .pill svg{width:17px; height:17px}
+  .map-pills .pill svg{width:15px; height:15px}
   .locate-fab{
     position:absolute; right:14px; top:42%; z-index:10;
     width:44px; height:44px; border-radius:12px;
@@ -340,7 +341,7 @@
         </button>
         <button class="pill" type="button" data-sheet="sort">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v13"/><path d="m4 14 3 3 3-3"/><path d="M17 20V7"/><path d="m14 10 3-3 3 3"/></svg>
-          <span id="sortPillLabel">Cheapest · 10 km</span>
+          <span id="sortPillLabel">Cheapest · 5 km</span>
           <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
         </button>
       </div>
@@ -485,8 +486,8 @@ function logoHTML(b) {
 var state = {
   fuel: "p",               /* Premium (Super) by default */
   sort: "cheapest",
-  city: "near",            /* Near me (10 km) by default, any city */
-  radius: 10,
+  city: "near",            /* Near me (5 km) by default, any city */
+  radius: 5,
   view: "list",
   ref: { lat: 45.5017, lng: -73.5673, label: "downtown Montréal", located: false },
   selected: null           /* index into current map stations */
@@ -859,7 +860,7 @@ function openSheet(kind) {
     });
   } else if (kind === "city") {
     h = document.createElement("h2"); h.textContent = "City"; sheetBody.appendChild(h);
-    sheetBody.appendChild(optRow("Near me", state.city === "near", function () { state.city = "near"; state.radius = 10; locate(); }));
+    sheetBody.appendChild(optRow("Near me", state.city === "near", function () { state.city = "near"; state.radius = 5; locate(); }));
     sheetBody.appendChild(optRow("Route Montréal → Toronto", state.city === "route", function () { state.city = "route"; }));
     h = document.createElement("h2"); h.textContent = "Québec"; sheetBody.appendChild(h);
     QUEBEC_SLUGS.forEach(function (slug) {

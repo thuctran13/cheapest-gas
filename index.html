@@ -58,44 +58,40 @@
   .topbar{
     position:sticky; top:0; z-index:40;
     display:flex; justify-content:space-between; align-items:center;
-    padding:calc(14px + env(safe-area-inset-top)) 16px 8px;
+    padding:calc(10px + env(safe-area-inset-top)) 14px 6px;
     background:transparent;
   }
   .round-btn{
-    width:50px; height:50px; border-radius:50%;
+    width:42px; height:42px; border-radius:50%;
     background:var(--surface); border:1px solid var(--hair);
     box-shadow:var(--shadow-sm);
     display:flex; align-items:center; justify-content:center;
     color:var(--ink);
   }
   .round-btn:active{transform:scale(.95)}
-  .round-btn svg{width:27px; height:27px}
+  .round-btn svg{width:22px; height:22px}
   .round-btn.spinning svg{animation:spin .8s linear infinite}
   @keyframes spin{to{transform:rotate(360deg)}}
   @media (prefers-reduced-motion: reduce){ .round-btn.spinning svg{animation:none} }
 
   /* ---------- List view ---------- */
   #viewList{padding:2px 20px 0}
-  h1.view-title{
-    font-size:44px; font-weight:800; letter-spacing:-.02em;
-    margin:8px 0 14px; line-height:1.05;
-  }
   .updated{
-    display:flex; align-items:center; gap:9px;
-    color:var(--ink-soft); font-size:16.5px; font-weight:500; margin:0 0 20px;
+    display:flex; align-items:center; gap:6px;
+    color:var(--ink-soft); font-size:13px; font-weight:500; margin:2px 0 10px;
   }
-  .updated .dot{width:11px; height:11px; border-radius:50%; background:var(--green); flex:0 0 auto}
+  .updated .dot{width:8px; height:8px; border-radius:50%; background:var(--green); flex:0 0 auto}
 
   .pills{display:flex; gap:9px; flex-wrap:wrap; margin-bottom:8px}
   .pill{
     display:inline-flex; align-items:center; gap:8px;
     background:var(--surface); border:1px solid var(--hair);
-    border-radius:999px; padding:11px 16px;
-    font-size:17.5px; font-weight:700; color:var(--ink);
+    border-radius:999px; padding:8px 14px;
+    font-size:15.5px; font-weight:700; color:var(--ink);
     box-shadow:var(--shadow-sm); white-space:nowrap;
   }
   .pill:active{transform:scale(.97)}
-  .pill svg{width:21px; height:21px; flex:0 0 auto}
+  .pill svg{width:18px; height:18px; flex:0 0 auto}
   .pill .chev{width:14px; height:14px; color:var(--ink-soft)}
 
   .stations{margin-top:6px}
@@ -135,17 +131,17 @@
   /* ---------- Price range bar ---------- */
   .rangebar{
     background:var(--surface); border:1px solid var(--hair); border-radius:16px;
-    box-shadow:var(--shadow-lg); padding:12px 16px 10px; margin:18px 0 0;
+    box-shadow:var(--shadow-lg); padding:9px 14px 8px; margin:18px 0 0;
   }
   .rangebar .track{
-    height:9px; border-radius:99px;
+    height:6px; border-radius:99px;
     background:linear-gradient(90deg,#4fd62e 0%,#a6e22e 30%,#f2d20f 55%,#f59e0b 78%,#e0322a 100%);
   }
-  .rangebar .labels{display:flex; justify-content:space-between; margin-top:7px; font-size:17px; font-weight:800; font-variant-numeric:tabular-nums}
+  .rangebar .labels{display:flex; justify-content:space-between; margin-top:5px; font-size:15px; font-weight:800; font-variant-numeric:tabular-nums}
   .rangebar .labels .min{color:var(--green-deep)}
   .rangebar .labels .max{color:#d92c23}
 
-  .list-foot{padding:16px 2px 130px; color:var(--ink-soft); font-size:13.5px; display:grid; gap:6px}
+  .list-foot{padding:16px 2px 100px; color:var(--ink-soft); font-size:13.5px; display:grid; gap:6px}
   .list-count{font-size:14.5px; color:var(--ink-soft); font-weight:600; margin:12px 0 0}
 
   /* ---------- Map view ---------- */
@@ -158,22 +154,26 @@
     padding:78px 18px 18px; color:var(--ink-soft); align-items:flex-start;
   }
   .map-pills{
-    position:absolute; top:12px; left:0; right:0; z-index:10;
+    position:absolute; top:calc(60px + env(safe-area-inset-top)); left:0; right:0; z-index:10;
     display:flex; justify-content:center; gap:9px; pointer-events:none; padding:0 12px;
   }
-  .map-pills .pill{pointer-events:auto}
+  .map-pills .pill{pointer-events:auto; padding:7px 13px; font-size:15px; gap:6px;
+    background:color-mix(in srgb, var(--surface) 78%, transparent);
+    -webkit-backdrop-filter:blur(14px) saturate(1.4); backdrop-filter:blur(14px) saturate(1.4)}
+  .map-pills .pill svg{width:17px; height:17px}
   .locate-fab{
     position:absolute; right:14px; top:42%; z-index:10;
-    width:52px; height:52px; border-radius:14px;
+    width:44px; height:44px; border-radius:12px;
     background:var(--surface); border:1px solid var(--hair); box-shadow:var(--shadow-lg);
     display:flex; align-items:center; justify-content:center; color:var(--blue);
   }
-  .locate-fab svg{width:27px; height:27px}
+  .locate-fab svg{width:23px; height:23px}
   .map-bottom{
-    position:absolute; left:12px; right:12px; bottom:104px; z-index:10;
+    position:absolute; left:12px; right:12px; bottom:calc(84px + env(safe-area-inset-bottom)); z-index:10;
     display:grid; grid-template-columns:minmax(0,1fr); gap:10px;
   }
-  .map-bottom .rangebar{margin:0}
+  .map-bottom .rangebar{margin:0; background:color-mix(in srgb, var(--surface) 78%, transparent);
+    -webkit-backdrop-filter:blur(14px) saturate(1.4); backdrop-filter:blur(14px) saturate(1.4)}
   .map-card{
     background:var(--surface); border:1px solid var(--hair); border-radius:18px;
     box-shadow:var(--shadow-lg); padding:13px 14px;
@@ -190,6 +190,21 @@
   .dir-btn{
     display:inline-block; margin-top:5px; background:var(--blue); color:#fff;
     font-weight:700; font-size:14px; border-radius:9px; padding:7px 12px; text-decoration:none;
+  }
+  /* full-screen map: chrome floats over the map like the original app */
+  body.map-mode .app{max-width:none}
+  body.map-mode .map-wrap{height:100dvh}
+  body.map-mode .topbar{
+    position:fixed; top:0; left:50%; transform:translateX(-50%);
+    width:min(620px, 100%); z-index:40; background:transparent;
+  }
+  body.map-mode .round-btn{
+    background:color-mix(in srgb, var(--surface) 72%, transparent);
+    -webkit-backdrop-filter:blur(14px) saturate(1.4); backdrop-filter:blur(14px) saturate(1.4);
+  }
+  body.map-mode .locate-fab{
+    background:color-mix(in srgb, var(--surface) 78%, transparent);
+    -webkit-backdrop-filter:blur(14px) saturate(1.4); backdrop-filter:blur(14px) saturate(1.4);
   }
   /* price bubbles on the map */
   .ppin{
@@ -211,16 +226,17 @@
     left:50%; transform:translateX(-50%);
     bottom:calc(12px + env(safe-area-inset-bottom));
     width:min(600px, calc(100% - 20px));
-    background:var(--surface); border:1px solid var(--hair);
+    background:color-mix(in srgb, var(--surface) 82%, transparent); border:1px solid var(--hair);
+    -webkit-backdrop-filter:blur(16px) saturate(1.4); backdrop-filter:blur(16px) saturate(1.4);
     border-radius:999px; box-shadow:var(--shadow-lg);
-    display:grid; grid-template-columns:1fr 1fr; padding:6px; gap:4px;
+    display:grid; grid-template-columns:1fr 1fr; padding:4px; gap:4px;
   }
   .tab{
     border:0; background:transparent; border-radius:999px;
-    display:flex; flex-direction:column; align-items:center; gap:1px;
-    padding:8px 4px 7px; color:var(--ink); font-size:14.5px; font-weight:600;
+    display:flex; flex-direction:column; align-items:center; gap:0; line-height:1.15;
+    padding:5px 4px 4px; color:var(--ink); font-size:12px; font-weight:600;
   }
-  .tab svg{width:27px; height:27px}
+  .tab svg{width:22px; height:22px}
   .tab[aria-selected="true"]{background:var(--tab-active-bg); color:var(--blue)}
 
   /* ---------- Bottom sheet ---------- */
@@ -309,7 +325,6 @@
   <main>
     <!-- ================= LIST ================= -->
     <section id="viewList" aria-label="Station list">
-      <h1 class="view-title">List</h1>
       <p class="updated"><span class="dot" aria-hidden="true"></span><span id="updatedLabel">Updated Thu, Oct 29, 2026 · 10:32 a.m. ET</span></p>
 
       <div class="pills" role="group" aria-label="Filters">
@@ -807,6 +822,7 @@ function setView(v) {
   document.getElementById("viewMap").hidden = v !== "map";
   document.getElementById("tabList").setAttribute("aria-selected", v === "list" ? "true" : "false");
   document.getElementById("tabMap").setAttribute("aria-selected", v === "map" ? "true" : "false");
+  document.body.classList.toggle("map-mode", v === "map");
   if (v === "map") mountMap();
   window.scrollTo(0, 0);
 }

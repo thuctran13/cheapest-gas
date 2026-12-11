@@ -1,0 +1,30 @@
+name: Update Ontario gas prices
+
+on:
+  schedule:
+    - cron: "0 11 */2 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fetch-ontario:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch Ontario prices from Cardog
+        env:
+          CARDOG_API_KEY: ${{ secrets.CARDOG_API_KEY }}
+        run: python3 fetch_ontario.py
+      - name: Commit ontario.json if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ontario.json
+          if git diff --cached --quiet; then
+            echo "ontario.json unchanged"
+          else
+            git commit -m "Update Ontario gas prices"
+            git push
+          fi

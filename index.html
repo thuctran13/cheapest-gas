@@ -185,6 +185,7 @@
   .map-card .mc-addr{color:var(--ink-soft); font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
   .map-card .mc-facts{color:var(--ink-soft); font-size:13px; margin-top:1px}
   .map-card .mc-side{flex:0 0 auto; text-align:right}
+  .map-card .mc-close{flex:0 0 auto; align-self:flex-start; border:0; background:transparent; color:var(--ink-soft); font-size:24px; line-height:1; padding:2px 4px; cursor:pointer}
   .map-card .mc-price{font-size:23px; font-weight:800; color:var(--green-deep); font-variant-numeric:tabular-nums; line-height:1.1}
   .dir-btn{
     display:inline-block; margin-top:5px; background:var(--blue); color:#fff;
@@ -630,6 +631,9 @@ function radiusLabel() { return state.radius === "all" ? "Any distance" : state.
 var mapHandle = null;
 var mapStations = [];
 
+function stationKey(s) {
+  return [s.slug || "", s.n || "", s.a || "", s.lat, s.lng].join("|");
+}
 function render() {
   var list = scopedStations();
   var fuel = FUEL[state.fuel];
@@ -658,7 +662,7 @@ function render() {
   var box = document.getElementById("stationList");
   box.innerHTML = "";
   document.getElementById("listCount").textContent = list.length ?
-    ("Showing " + Math.min(list.length, 30) + " of " + list.length + " stations · " + fuel.label +
+    ("Showing " + Math.min(list.length, 100) + " of " + list.length + " stations · " + fuel.label +
      (state.city === "route" ? " · km ahead on route, ONroute excluded" :
       state.city === "near" ? (state.radius === "all" ? " · near " : " · within " + radiusLabel() + " of ") +
         (state.ref.located ? "your location" : "downtown Montréal") : "")) : "";
@@ -675,7 +679,7 @@ function render() {
       box.innerHTML = '<div class="empty">No ' + fuel.label.toLowerCase() + ' prices in this view. Widen the distance or pick “All cities” in the filters above.</div>';
     }
   }
-  var shown = list.slice(0, 30);
+  var shown = list.slice(0, 100);
   shown.forEach(function (st, i) {
     var row = document.createElement("article");
     row.className = "row";
@@ -700,10 +704,12 @@ function render() {
     box.appendChild(row);
   });
 
-  mapStations = shown.slice(0, 30);
-  if (state.selected == null || state.selected >= mapStations.length) {
-    state.selected = mapStations.length ? 0 : null;
-  }
+  var prevSel = state.selected != null ? mapStations[state.selected] : null;
+  var prevKey = prevSel ? stationKey(prevSel) : null;
+  mapStations = shown.slice(0, 100);
+  /* No card by default: keep selection only if that station is still shown. */
+  state.selected = prevKey ? mapStations.findIndex(function (s) { return stationKey(s) === prevKey; }) : null;
+  if (state.selected < 0) state.selected = null;
   if (state.view === "map") mountMap();
   else updateMapCard();
 }
@@ -723,7 +729,14 @@ function updateMapCard() {
     '<div class="mc-side">' +
       '<div class="mc-price">' + fmtPrice(st[state.fuel]) + "¢</div>" +
       '<a class="dir-btn" target="_blank" rel="noopener" href="' + esc(directionsUrl(st)) + '">Directions</a>' +
-    "</div>";
+    "</div>" +
+    '<button type="button" class="mc-close" aria-label="Close station card">\u00d7</button>';
+  var closeBtn = card.querySelector(".mc-close");
+  if (closeBtn) closeBtn.addEventListener("click", function () {
+    state.selected = null;
+    if (mapHandle && mapHandle.selectPlace) { try { mapHandle.selectPlace(null); } catch (e) {} }
+    updateMapCard();
+  });
 }
 
 function mountMap() {
@@ -750,16 +763,25 @@ function mountMap() {
     fallback.style.display = "block";
   };
   try {
-    mapHandle = MapHelpers.mountMap(fresh, {
+    var selSt = state.selected != null ? mapStations[state.selected] : null;
+    var mapOpts = {
       places: places,
       baseStyle: "light",
       marker: function (place, index, selected) {
         return '<div class="ppin' + (selected ? " ppin--sel" : "") + '">' + fmtPrice(prices[index]) + "</div>";
       },
       onSelectPlace: function (index) {
-        if (typeof index === "number") { state.selected = index; updateMapCard(); }
+        state.selected = typeof index === "number" ? index : null;
+        updateMapCard();
       }
-    }, showFallback);
+    };
+    if (selSt) { mapOpts.center = { lat: selSt.lat, lng: selSt.lng }; mapOpts.zoom = 13; }
+    else if (state.city === "near") {
+      /* Centre on the user (or downtown Montréal) so the whole radius is visible. */
+      mapOpts.center = { lat: state.ref.lat, lng: state.ref.lng };
+      mapOpts.zoom = state.radius === "all" ? 10 : state.radius <= 3 ? 13 : state.radius <= 5 ? 12 : state.radius <= 10 ? 11 : 10;
+    }
+    mapHandle = MapHelpers.mountMap(fresh, mapOpts, showFallback);
     if (!mapHandle) showFallback();
     else {
       fallback.style.display = "none";

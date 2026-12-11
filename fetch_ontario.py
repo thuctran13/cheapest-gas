@@ -44,12 +44,21 @@ CITIES = {
     "oshawa": ("Oshawa", 43.8971, -78.8658),
 }
 
-# (label, lat, lng, radius_km) — 3 calls per run.
-SEARCH_CENTRES = [
-    ("Cornwall/Brockville", 44.90, -75.19, 75),
-    ("Kingston/Belleville/Cobourg", 44.16, -77.38, 100),
-    ("Oshawa/Toronto", 43.85, -79.02, 60),
-]
+# (label, lat, lng, radius_km). FETCH_CENTRES env selects which run:
+#   "toronto" (default) = 1 call, Oshawa/Toronto only — test phase
+#   "all"               = 3 calls, full Montréal→Toronto corridor
+ALL_CENTRES = {
+    "cornwall": ("Cornwall/Brockville", 44.90, -75.19, 75),
+    "belleville": ("Kingston/Belleville/Cobourg", 44.16, -77.38, 100),
+    "toronto": ("Oshawa/Toronto", 43.85, -79.02, 60),
+}
+
+
+def selected_centres():
+    choice = os.environ.get("FETCH_CENTRES", "toronto").strip().lower()
+    if choice == "all":
+        return list(ALL_CENTRES.values())
+    return [ALL_CENTRES.get(choice, ALL_CENTRES["toronto"])]
 
 FUEL_KEYS = {"regular": "r", "premium": "p", "diesel": "d"}
 
@@ -134,7 +143,7 @@ def main():
 
     seen = {}
     try:
-        for label, lat, lng, radius in SEARCH_CENTRES:
+        for label, lat, lng, radius in selected_centres():
             raw_stations = fetch_centre(api_key, lat, lng, radius)
             print(f"{label}: {len(raw_stations)} stations returned")
             for raw in raw_stations:

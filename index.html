@@ -319,7 +319,7 @@
         </button>
         <button class="pill" type="button" data-sheet="city">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7v13h16V7"/><path d="M3 7l1.7-4h14.6L21 7H3Z"/><path d="M9.5 20v-6h5v6"/></svg>
-          <span id="cityPillLabel">Montréal</span>
+          <span id="cityPillLabel">Near me</span>
           <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
         </button>
         <button class="pill" type="button" data-sheet="sort">
@@ -356,7 +356,7 @@
           </button>
           <button class="pill" type="button" data-sheet="city">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7v13h16V7"/><path d="M3 7l1.7-4h14.6L21 7H3Z"/><path d="M9.5 20v-6h5v6"/></svg>
-            <span class="js-city-label">Montréal</span>
+            <span class="js-city-label">Near me</span>
           </button>
         </div>
 
@@ -469,7 +469,7 @@ function logoHTML(b) {
 var state = {
   fuel: "p",               /* Premium (Super) by default */
   sort: "cheapest",
-  city: "montreal",        /* Montréal by default */
+  city: "near",            /* Near me (10 km) by default, any city */
   radius: 10,
   view: "list",
   ref: { lat: 45.5017, lng: -73.5673, label: "downtown Montréal", located: false },
@@ -609,7 +609,7 @@ function scopedStations() {
     return list;
   }
   list.forEach(function (s) { s.dist = havKm(state.ref.lat, state.ref.lng, s.lat, s.lng); });
-  if (state.city !== "all") list = list.filter(function (s) { return s.slug === state.city; });
+  if (state.city !== "all" && state.city !== "near") list = list.filter(function (s) { return s.slug === state.city; });
   if (state.radius !== "all") list = list.filter(function (s) { return s.dist <= state.radius; });
   if (state.sort === "cheapest") list.sort(function (a, b) { return a[k] - b[k] || a.dist - b.dist; });
   else if (state.sort === "nearest") list.sort(function (a, b) { return a.dist - b.dist || a[k] - b[k]; });
@@ -617,6 +617,7 @@ function scopedStations() {
   return list;
 }
 function cityName() {
+  if (state.city === "near") return "Near me";
   if (state.city === "all") return "All";
   if (state.city === "route") return "Route Mtl → Toronto";
   if (DATA[state.city] && DATA[state.city].city) return DATA[state.city].city;
@@ -658,9 +659,16 @@ function render() {
   box.innerHTML = "";
   document.getElementById("listCount").textContent = list.length ?
     ("Showing " + Math.min(list.length, 30) + " of " + list.length + " stations · " + fuel.label +
-     (state.city === "route" ? " · km ahead on route, ONroute excluded" : "")) : "";
+     (state.city === "route" ? " · km ahead on route, ONroute excluded" :
+      state.city === "near" ? (state.radius === "all" ? " · near " : " · within " + radiusLabel() + " of ") +
+        (state.ref.located ? "your location" : "downtown Montréal") : "")) : "";
   if (!list.length) {
-    if (state.city === "route" || isOntarioSlug(state.city)) {
+    if (state.city === "near") {
+      box.innerHTML = '<div class="empty">No ' + fuel.label.toLowerCase() + ' prices within ' +
+        radiusLabel() + ' of ' + (state.ref.located ? "your location" : "downtown Montréal") +
+        '. Widen the distance in the filters above' +
+        (state.ref.located ? "." : ", or tap “Near me” and allow location.") + '</div>';
+    } else if (state.city === "route" || isOntarioSlug(state.city)) {
       box.innerHTML = '<div class="empty">Ontario data is updating — no ' + fuel.label.toLowerCase() +
         ' prices here yet. Check back soon, widen the distance, or pick another city in the filters above.</div>';
     } else {
@@ -674,7 +682,7 @@ function render() {
     row.setAttribute("role", "button");
     row.setAttribute("tabindex", "0");
     var addr = st.a || "";
-    if (state.city === "route" && st.city &&
+    if ((state.city === "route" || state.city === "near") && st.city &&
         addr.toLowerCase().indexOf(st.city.toLowerCase()) < 0) addr = addr + " · " + st.city;
     var distLabel = fmtKm(st.dist) + (state.city === "route" ? " ahead" : "");
     row.setAttribute("aria-label", esc(st.b) + ", " + esc(addr) + ", " + fmtPrice(st[state.fuel]) + " cents per litre, " + distLabel + ". Show on map.");
@@ -813,6 +821,7 @@ function openSheet(kind) {
     });
   } else if (kind === "city") {
     h = document.createElement("h2"); h.textContent = "City"; sheetBody.appendChild(h);
+    sheetBody.appendChild(optRow("Near me", state.city === "near", function () { state.city = "near"; state.radius = 10; locate(); }));
     sheetBody.appendChild(optRow("Route Montréal → Toronto", state.city === "route", function () { state.city = "route"; }));
     h = document.createElement("h2"); h.textContent = "Québec"; sheetBody.appendChild(h);
     QUEBEC_SLUGS.forEach(function (slug) {
@@ -862,11 +871,12 @@ document.getElementById("gearBtn").addEventListener("click", function () { openS
 document.addEventListener("keydown", function (e) { if (e.key === "Escape") { closeSheet(); closeSettingsPage(); } });
 
 /* ---------- location ---------- */
-/* Set ref from GPS and switch to the nearest city centre — Québec data in
-   Québec, Ontario data in Ontario. Route mode is kept if already in it. */
+/* Set ref from GPS. Near-me and Route modes are kept; a specific city
+   selection switches to the nearest city centre — Québec data in Québec,
+   Ontario data in Ontario. */
 function applyLocatedPosition(pos) {
   state.ref = { lat: pos.coords.latitude, lng: pos.coords.longitude, label: "your location", located: true };
-  if (state.city !== "route") {
+  if (state.city !== "route" && state.city !== "near") {
     var bestSlug = null, bestDist = Infinity;
     Object.keys(CITY_CENTRES).forEach(function (slug) {
       var c = CITY_CENTRES[slug];
@@ -910,7 +920,7 @@ var settingsPage = document.getElementById("settingsPage");
 var rawText = "";
 function rawEndpoint() {
   if (state.city === "route" || isOntarioSlug(state.city)) return "ontario.json";
-  return state.city === "all"
+  return (state.city === "all" || state.city === "near")
     ? "https://www.gasquebec.ca/api/cities?include=prices"
     : "https://www.gasquebec.ca/api/cities/" + state.city;
 }
@@ -938,7 +948,7 @@ function loadRaw() {
       st.textContent = "Live response · fetched " + new Date().toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }) + " · " + txt.length.toLocaleString("en-CA") + " bytes (reformatted for readability)";
     })
     .catch(function (err) {
-      var slug = (state.city === "all" || state.city === "route") ? "montreal" : state.city;
+      var slug = (state.city === "all" || state.city === "route" || state.city === "near") ? "montreal" : state.city;
       rawText = JSON.stringify(DATA[slug] || {}, null, 2);
       box.textContent = rawText;
       st.textContent = "Live fetch failed (" + err.message + ") — showing the built-in snapshot data for " + (DATA[slug] ? DATA[slug].city : slug) + " instead.";
@@ -973,7 +983,7 @@ function updateUpdatedLabel() {
   if (!el) return;
   var ms;
   if (state.city === "route" && ontarioUpdatedAt) ms = Date.parse(ontarioUpdatedAt);
-  else if (state.city !== "all" && state.city !== "route" && DATA[state.city] && DATA[state.city].updatedAt) ms = Date.parse(DATA[state.city].updatedAt);
+  else if (state.city !== "all" && state.city !== "route" && state.city !== "near" && DATA[state.city] && DATA[state.city].updatedAt) ms = Date.parse(DATA[state.city].updatedAt);
   else if (lastFetchMs) ms = lastFetchMs;
   else ms = SNAPSHOT_MS;
   if (isNaN(ms)) return;
@@ -1029,7 +1039,7 @@ function loadOntario() {
           stations: c.stations || []
         };
       });
-      if (state.city === "route" || state.city === "all" || isOntarioSlug(state.city)) render();
+      if (state.city === "route" || state.city === "all" || state.city === "near" || isOntarioSlug(state.city)) render();
     })
     .catch(function () { /* ontario.json may not exist yet — fail silently */ })
     .then(function () { ontarioLoading = false; });
@@ -1043,9 +1053,26 @@ window.addEventListener("pageshow", function () {
   if (lastFetchMs && Date.now() - lastFetchMs > 55 * 60 * 1000) { loadLive(false); loadOntario(); }
 });
 
+/* Auto-locate on open only if location permission was already granted —
+   never prompt on load. Tapping Near me / the locate FAB prompts. */
+function autoLocateIfGranted() {
+  try {
+    if (!navigator.geolocation || !navigator.permissions || !navigator.permissions.query) return;
+    navigator.permissions.query({ name: "geolocation" }).then(function (perm) {
+      if (perm.state !== "granted") return;
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        applyLocatedPosition(pos);
+        render();
+      }, function () { /* silent: stay on the default reference */ },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 300000 });
+    }).catch(function () { /* silent */ });
+  } catch (e) { /* silent */ }
+}
+
 render();
 loadLive(false);
 loadOntario();
+autoLocateIfGranted();
 </script>
 </body>
 </html>

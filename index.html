@@ -338,7 +338,7 @@
       </div>
 
       <div class="list-foot">
-        <span>Prices: <a href="https://www.gasquebec.ca" target="_blank" rel="noopener">Gas Québec</a> (Régie de l'énergie du Québec survey data), snapshot from Thu, Oct 29, 2026 · 10:32 a.m. ET. The pump can differ by a cent or two.</span>
+        <span>Prices: <a href="https://www.gasquebec.ca" target="_blank" rel="noopener">Gas Québec</a> (Régie de l'énergie du Québec survey data), snapshot from Thu, Oct 29, 2026 · 10:32 a.m. ET. Ontario prices are community-reported (via Cardog/GasBuddy data), refreshed daily; each price can be up to 7 days old. The pump can differ by a cent or two.</span>
         <span>Distances are straight-line from the location in Options. Tap a station to see it on the map; Directions opens Google Maps.</span>
       </div>
     </section>
@@ -416,7 +416,7 @@
       <button class="big-btn secondary" id="rawCopy" type="button">Copy JSON</button>
     </div>
     <pre class="rawbox" id="rawBox" aria-label="Raw JSON response"></pre>
-    <p class="note">Source: Gas Québec (Régie de l'énergie du Québec). The station list loads this live data when the app opens, refreshes it every hour, and whenever you tap the refresh button. The built-in snapshot (Thu, Oct 29, 2026) is only the starting point and an offline fallback.</p>
+    <p class="note">Source: Gas Québec (Régie de l'énergie du Québec) for Québec; Ontario prices are community-reported via Cardog/GasBuddy data, refreshed daily (each price can be up to 7 days old). The station list loads live data when the app opens, refreshes it every hour, and whenever you tap the refresh button. The built-in snapshot (Thu, Oct 29, 2026) is only the starting point and an offline fallback.</p>
   </div>
 </div>
 
@@ -476,6 +476,38 @@ var state = {
   selected: null           /* index into current map stations */
 };
 
+/* ---------- cities: Québec + Ontario + Montréal→Toronto route ---------- */
+var QUEBEC_SLUGS = ["montreal", "brossard", "laval", "longueuil", "repentigny", "terrebonne", "vaudreuil-dorion", "rigaud"];
+var ONTARIO_SLUGS = ["toronto", "cornwall", "brockville", "kingston", "belleville", "cobourg", "oshawa"];
+var CITY_CENTRES = {
+  "montreal":        { name: "Montréal",        lat: 45.5017, lng: -73.5673 },
+  "brossard":        { name: "Brossard",        lat: 45.4500, lng: -73.4667 },
+  "laval":           { name: "Laval",           lat: 45.6066, lng: -73.7124 },
+  "longueuil":       { name: "Longueuil",       lat: 45.5312, lng: -73.5185 },
+  "repentigny":      { name: "Repentigny",      lat: 45.7417, lng: -73.4500 },
+  "terrebonne":      { name: "Terrebonne",      lat: 45.6920, lng: -73.6333 },
+  "vaudreuil-dorion":{ name: "Vaudreuil-Dorion",lat: 45.4000, lng: -74.0333 },
+  "rigaud":          { name: "Rigaud",          lat: 45.4783, lng: -74.3000 },
+  "toronto":         { name: "Toronto",         lat: 43.6532, lng: -79.3832 },
+  "cornwall":        { name: "Cornwall",        lat: 45.0213, lng: -74.7303 },
+  "brockville":      { name: "Brockville",      lat: 44.5895, lng: -75.6843 },
+  "kingston":        { name: "Kingston",        lat: 44.2312, lng: -76.4860 },
+  "belleville":      { name: "Belleville",      lat: 44.1628, lng: -77.3832 },
+  "cobourg":         { name: "Cobourg",         lat: 43.9597, lng: -78.1650 },
+  "oshawa":          { name: "Oshawa",          lat: 43.8971, lng: -78.8658 }
+};
+/* Placeholder entries so the picker / cityName() never break before live
+   Québec corridor data or ontario.json has loaded. */
+QUEBEC_SLUGS.concat(ONTARIO_SLUGS).forEach(function (slug) {
+  if (!DATA[slug]) DATA[slug] = { city: CITY_CENTRES[slug].name, slug: slug, updatedAt: null, stations: [] };
+});
+var ontarioUpdatedAt = null;
+function isOntarioSlug(slug) { return ONTARIO_SLUGS.indexOf(slug) >= 0; }
+
+/* Autoroute 20 + Highway 401 corridor, Montréal → Toronto. */
+var ROUTE_SLUGS = ["montreal", "vaudreuil-dorion", "rigaud", "cornwall", "brockville",
+                   "kingston", "belleville", "cobourg", "oshawa", "toronto"];
+
 /* ---------- helpers ---------- */
 function havKm(aLat, aLng, bLat, bLng) {
   var R = 6371, dLat = (bLat - aLat) * Math.PI / 180, dLng = (bLng - aLng) * Math.PI / 180;
@@ -504,7 +536,7 @@ function esc(s) {
 function allStations() {
   var out = [];
   Object.keys(DATA).forEach(function (slug) {
-    DATA[slug].stations.forEach(function (s) {
+    (DATA[slug].stations || []).forEach(function (s) {
       out.push({ slug: slug, city: DATA[slug].city, n: s.n, b: s.b, a: s.a, lat: s.lat, lng: s.lng, r: s.r, p: s.p, d: s.d, u: s.u });
     });
   });
@@ -520,21 +552,77 @@ function directionsUrl(st) {
   }
   return "https://www.google.com/maps/dir/?api=1&destination=" + st.lat + "," + st.lng;
 }
+/* Project a point onto the Montréal→Toronto route polyline.
+   Returns {detour: km from route, progress: km along route from Montréal}.
+   Equirectangular point-to-segment distance is plenty at this scale. */
+function routeProjection(lat, lng) {
+  var best = { detour: Infinity, progress: 0 }, cum = 0;
+  for (var i = 0; i < ROUTE_SLUGS.length - 1; i++) {
+    var a = CITY_CENTRES[ROUTE_SLUGS[i]], b = CITY_CENTRES[ROUTE_SLUGS[i + 1]];
+    var segLen = havKm(a.lat, a.lng, b.lat, b.lng);
+    var kx = 111.320 * Math.cos((a.lat + b.lat) / 2 * Math.PI / 180), ky = 110.574;
+    var ax = 0, ay = 0, bx = (b.lng - a.lng) * kx, by = (b.lat - a.lat) * ky;
+    var px = (lng - a.lng) * kx, py = (lat - a.lat) * ky;
+    var dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+    var t = len2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
+    var cx = ax + t * dx, cy = ay + t * dy;
+    var detour = Math.sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy));
+    if (detour < best.detour) best = { detour: detour, progress: cum + t * segLen };
+    cum += segLen;
+  }
+  return best;
+}
 function scopedStations() {
   var list = allStations().filter(function (s) {
     return typeof s[state.fuel] === "number" && s[state.fuel] > 0 &&
            typeof s.lat === "number" && typeof s.lng === "number";
   });
+  var k = state.fuel;
+  if (state.city === "route") {
+    /* Route mode: near-exit stations ahead on A-20/401, ONroute excluded.
+       Radius filter does not apply; detour from the highway does. */
+    var refProj = routeProjection(state.ref.lat, state.ref.lng);
+    list.forEach(function (s) {
+      var proj = routeProjection(s.lat, s.lng);
+      s.detour = proj.detour;
+      s.progress = proj.progress;
+      s.ahead = state.ref.located ? proj.progress - refProj.progress : proj.progress;
+      s.dist = s.ahead; /* row shows km ahead on route */
+    });
+    list = list.filter(function (s) {
+      return s.detour <= 8 &&
+             !/onroute/i.test((s.n || "") + " " + (s.a || "")) &&
+             (!state.ref.located || s.ahead >= -5);
+    });
+    if (state.sort === "nearest") {
+      list.sort(function (a, b) { return a.ahead - b.ahead || a[k] - b[k]; });
+    } else if (state.sort === "value") {
+      list.sort(function (a, b) {
+        return (a[k] + a.detour * 1.5 + Math.max(0, a.ahead) * 0.03) -
+               (b[k] + b.detour * 1.5 + Math.max(0, b.ahead) * 0.03);
+      });
+    } else { /* cheapest: price penalised by detour off the highway */
+      list.sort(function (a, b) {
+        return (a[k] + a.detour * 1.5) - (b[k] + b.detour * 1.5) || a.ahead - b.ahead;
+      });
+    }
+    return list;
+  }
   list.forEach(function (s) { s.dist = havKm(state.ref.lat, state.ref.lng, s.lat, s.lng); });
   if (state.city !== "all") list = list.filter(function (s) { return s.slug === state.city; });
   if (state.radius !== "all") list = list.filter(function (s) { return s.dist <= state.radius; });
-  var k = state.fuel;
   if (state.sort === "cheapest") list.sort(function (a, b) { return a[k] - b[k] || a.dist - b.dist; });
   else if (state.sort === "nearest") list.sort(function (a, b) { return a.dist - b.dist || a[k] - b[k]; });
   else list.sort(function (a, b) { return (a[k] + a.dist * 0.8) - (b[k] + b.dist * 0.8); });
   return list;
 }
-function cityName() { return state.city === "all" ? "All" : DATA[state.city].city; }
+function cityName() {
+  if (state.city === "all") return "All";
+  if (state.city === "route") return "Route Mtl → Toronto";
+  if (DATA[state.city] && DATA[state.city].city) return DATA[state.city].city;
+  if (CITY_CENTRES[state.city]) return CITY_CENTRES[state.city].name;
+  return state.city;
+}
 function radiusLabel() { return state.radius === "all" ? "Any distance" : state.radius + " km"; }
 
 /* ---------- rendering ---------- */
@@ -549,7 +637,8 @@ function render() {
   /* pill labels (both views) */
   document.getElementById("fuelPillLabel").textContent = fuel.pill;
   document.getElementById("cityPillLabel").textContent = cityName();
-  document.getElementById("sortPillLabel").textContent = SORTS[state.sort] + " · " + radiusLabel();
+  document.getElementById("sortPillLabel").textContent = SORTS[state.sort] + " · " +
+    (state.city === "route" ? "on route" : radiusLabel());
   document.querySelectorAll(".js-fuel-label").forEach(function (el) { el.textContent = fuel.pill; });
   document.querySelectorAll(".js-city-label").forEach(function (el) { el.textContent = cityName(); });
 
@@ -568,9 +657,15 @@ function render() {
   var box = document.getElementById("stationList");
   box.innerHTML = "";
   document.getElementById("listCount").textContent = list.length ?
-    ("Showing " + Math.min(list.length, 30) + " of " + list.length + " stations · " + fuel.label) : "";
+    ("Showing " + Math.min(list.length, 30) + " of " + list.length + " stations · " + fuel.label +
+     (state.city === "route" ? " · km ahead on route, ONroute excluded" : "")) : "";
   if (!list.length) {
-    box.innerHTML = '<div class="empty">No ' + fuel.label.toLowerCase() + ' prices in this view. Widen the distance or pick “All cities” in the filters above.</div>';
+    if (state.city === "route" || isOntarioSlug(state.city)) {
+      box.innerHTML = '<div class="empty">Ontario data is updating — no ' + fuel.label.toLowerCase() +
+        ' prices here yet. Check back soon, widen the distance, or pick another city in the filters above.</div>';
+    } else {
+      box.innerHTML = '<div class="empty">No ' + fuel.label.toLowerCase() + ' prices in this view. Widen the distance or pick “All cities” in the filters above.</div>';
+    }
   }
   var shown = list.slice(0, 30);
   shown.forEach(function (st, i) {
@@ -578,13 +673,17 @@ function render() {
     row.className = "row";
     row.setAttribute("role", "button");
     row.setAttribute("tabindex", "0");
-    row.setAttribute("aria-label", esc(st.b) + ", " + esc(st.a) + ", " + fmtPrice(st[state.fuel]) + " cents per litre, " + fmtKm(st.dist) + " away. Show on map.");
+    var addr = st.a || "";
+    if (state.city === "route" && st.city &&
+        addr.toLowerCase().indexOf(st.city.toLowerCase()) < 0) addr = addr + " · " + st.city;
+    var distLabel = fmtKm(st.dist) + (state.city === "route" ? " ahead" : "");
+    row.setAttribute("aria-label", esc(st.b) + ", " + esc(addr) + ", " + fmtPrice(st[state.fuel]) + " cents per litre, " + distLabel + ". Show on map.");
     row.innerHTML =
       logoHTML(st.b) +
       '<div class="row-main">' +
         '<div class="row-top"><span class="row-brand">' + esc(st.b) + '</span>' +
-        '<span class="row-dist">' + fmtKm(st.dist) + "</span></div>" +
-        '<div class="row-addr">' + esc(st.a) + "</div>" +
+        '<span class="row-dist">' + distLabel + "</span></div>" +
+        '<div class="row-addr">' + esc(addr) + "</div>" +
       "</div>" +
       '<div class="price-badge">' + fmtPrice(st[state.fuel]) + "</div>";
     var open = function () { openOnMap(st); };
@@ -611,7 +710,7 @@ function updateMapCard() {
     '<div class="mc-main">' +
       '<div class="mc-name">' + esc(st.b) + "</div>" +
       '<div class="mc-addr">' + esc(st.a) + "</div>" +
-      '<div class="mc-facts">' + fmtKm(st.dist) + " away · " + esc(fmtWhen(st.u)) + "</div>" +
+      '<div class="mc-facts">' + fmtKm(st.dist) + (state.city === "route" ? " ahead on route" : " away") + " · " + esc(fmtWhen(st.u)) + "</div>" +
     "</div>" +
     '<div class="mc-side">' +
       '<div class="mc-price">' + fmtPrice(st[state.fuel]) + "¢</div>" +
@@ -714,10 +813,14 @@ function openSheet(kind) {
     });
   } else if (kind === "city") {
     h = document.createElement("h2"); h.textContent = "City"; sheetBody.appendChild(h);
-    var cityOrder = ["montreal", "brossard", "laval", "longueuil", "repentigny", "terrebonne"];
-    cityOrder.forEach(function (slug) {
-      if (!DATA[slug]) return;
-      sheetBody.appendChild(optRow(DATA[slug].city, state.city === slug, function () { state.city = slug; }));
+    sheetBody.appendChild(optRow("Route Montréal → Toronto", state.city === "route", function () { state.city = "route"; }));
+    h = document.createElement("h2"); h.textContent = "Québec"; sheetBody.appendChild(h);
+    QUEBEC_SLUGS.forEach(function (slug) {
+      sheetBody.appendChild(optRow(CITY_CENTRES[slug].name, state.city === slug, function () { state.city = slug; }));
+    });
+    h = document.createElement("h2"); h.textContent = "Ontario"; sheetBody.appendChild(h);
+    ONTARIO_SLUGS.forEach(function (slug) {
+      sheetBody.appendChild(optRow(CITY_CENTRES[slug].name, state.city === slug, function () { state.city = slug; }));
     });
     sheetBody.appendChild(optRow("All cities", state.city === "all", function () { state.city = "all"; }));
   } else if (kind === "sort") {
@@ -746,7 +849,7 @@ function openSheet(kind) {
     sheetBody.appendChild(btn);
     var note2 = document.createElement("p");
     note2.className = "note";
-    note2.innerHTML = "Prices: Gas Québec (Régie de l'énergie du Québec), snapshot Thu, Oct 29, 2026 · 10:32 a.m. ET. To keep this on your Home Screen: open in Safari → Share → <strong>Add to Home Screen</strong>.";
+    note2.innerHTML = "Prices: Gas Québec (Régie de l'énergie du Québec) for Québec; Ontario prices are community-reported via Cardog/GasBuddy data, refreshed daily. To keep this on your Home Screen: open in Safari → Share → <strong>Add to Home Screen</strong>.";
     sheetBody.appendChild(note2);
   }
   sheet.classList.add("open");
@@ -759,6 +862,20 @@ document.getElementById("gearBtn").addEventListener("click", function () { openS
 document.addEventListener("keydown", function (e) { if (e.key === "Escape") { closeSheet(); closeSettingsPage(); } });
 
 /* ---------- location ---------- */
+/* Set ref from GPS and switch to the nearest city centre — Québec data in
+   Québec, Ontario data in Ontario. Route mode is kept if already in it. */
+function applyLocatedPosition(pos) {
+  state.ref = { lat: pos.coords.latitude, lng: pos.coords.longitude, label: "your location", located: true };
+  if (state.city !== "route") {
+    var bestSlug = null, bestDist = Infinity;
+    Object.keys(CITY_CENTRES).forEach(function (slug) {
+      var c = CITY_CENTRES[slug];
+      var d = havKm(state.ref.lat, state.ref.lng, c.lat, c.lng);
+      if (d < bestDist) { bestDist = d; bestSlug = slug; }
+    });
+    if (bestSlug) state.city = bestSlug;
+  }
+}
 function locate() {
   var status = document.getElementById("locStatus");
   if (!navigator.geolocation) {
@@ -767,7 +884,7 @@ function locate() {
   }
   if (status) status.textContent = "Finding your location…";
   navigator.geolocation.getCurrentPosition(function (pos) {
-    state.ref = { lat: pos.coords.latitude, lng: pos.coords.longitude, label: "your location", located: true };
+    applyLocatedPosition(pos);
     closeSheet();
     closeSettingsPage();
     render();
@@ -780,18 +897,19 @@ document.getElementById("locateFab").addEventListener("click", function () {
   /* FAB lives outside the sheet: do a locate, then open Settings only on failure */
   if (!navigator.geolocation) { openSettingsPage(); return; }
   navigator.geolocation.getCurrentPosition(function (pos) {
-    state.ref = { lat: pos.coords.latitude, lng: pos.coords.longitude, label: "your location", located: true };
+    applyLocatedPosition(pos);
     render();
   }, function () { openSettingsPage(); }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 300000 });
 });
 
 /* ---------- refresh (fetch fresh data) ---------- */
-document.getElementById("refreshBtn").addEventListener("click", function () { loadLive(true); });
+document.getElementById("refreshBtn").addEventListener("click", function () { loadLive(true); loadOntario(); });
 
 /* ---------- settings page (raw REST data) ---------- */
 var settingsPage = document.getElementById("settingsPage");
 var rawText = "";
 function rawEndpoint() {
+  if (state.city === "route" || isOntarioSlug(state.city)) return "ontario.json";
   return state.city === "all"
     ? "https://www.gasquebec.ca/api/cities?include=prices"
     : "https://www.gasquebec.ca/api/cities/" + state.city;
@@ -820,14 +938,14 @@ function loadRaw() {
       st.textContent = "Live response · fetched " + new Date().toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }) + " · " + txt.length.toLocaleString("en-CA") + " bytes (reformatted for readability)";
     })
     .catch(function (err) {
-      var slug = state.city === "all" ? "montreal" : state.city;
+      var slug = (state.city === "all" || state.city === "route") ? "montreal" : state.city;
       rawText = JSON.stringify(DATA[slug] || {}, null, 2);
       box.textContent = rawText;
       st.textContent = "Live fetch failed (" + err.message + ") — showing the built-in snapshot data for " + (DATA[slug] ? DATA[slug].city : slug) + " instead.";
     });
 }
 document.getElementById("settingsBack").addEventListener("click", closeSettingsPage);
-document.getElementById("rawReload").addEventListener("click", function () { loadRaw(); loadLive(false); });
+document.getElementById("rawReload").addEventListener("click", function () { loadRaw(); loadLive(false); loadOntario(); });
 document.getElementById("locateBtnPage").addEventListener("click", locate);
 document.getElementById("rawCopy").addEventListener("click", function () {
   var btn = this;
@@ -837,7 +955,7 @@ document.getElementById("rawCopy").addEventListener("click", function () {
 });
 
 /* ---------- live data (Gas Québec API, refreshed hourly) ---------- */
-var CITY_SLUGS = ["montreal", "brossard", "laval", "longueuil", "repentigny", "terrebonne"];
+var CITY_SLUGS = ["montreal", "brossard", "laval", "longueuil", "repentigny", "terrebonne", "vaudreuil-dorion", "rigaud"];
 var lastFetchMs = 0;
 var liveLoading = false;
 
@@ -854,7 +972,8 @@ function updateUpdatedLabel() {
   var el = document.getElementById("updatedLabel");
   if (!el) return;
   var ms;
-  if (state.city !== "all" && DATA[state.city] && DATA[state.city].updatedAt) ms = Date.parse(DATA[state.city].updatedAt);
+  if (state.city === "route" && ontarioUpdatedAt) ms = Date.parse(ontarioUpdatedAt);
+  else if (state.city !== "all" && state.city !== "route" && DATA[state.city] && DATA[state.city].updatedAt) ms = Date.parse(DATA[state.city].updatedAt);
   else if (lastFetchMs) ms = lastFetchMs;
   else ms = SNAPSHOT_MS;
   if (isNaN(ms)) return;
@@ -878,7 +997,7 @@ function loadLive(manual) {
   function step() {
     done++;
     /* Re-render as each city lands, so the visible list updates right away
-       instead of waiting for all six cities to finish. */
+       instead of waiting for all cities to finish. */
     if (ok > 0) { lastFetchMs = Date.now(); SNAPSHOT_MS = lastFetchMs; render(); }
     if (done < CITY_SLUGS.length) return;
     liveLoading = false;
@@ -891,17 +1010,42 @@ function loadLive(manual) {
       .then(step);
   });
 }
+/* ---------- Ontario data (same-origin ontario.json, built by fetch_ontario.py) ---------- */
+var ontarioLoading = false;
+function loadOntario() {
+  if (ontarioLoading) return;
+  ontarioLoading = true;
+  /* Cache-bust by hour: fresh enough, no hammering. */
+  fetchJson("ontario.json?v=" + Math.floor(Date.now() / 3600000), 12000)
+    .then(function (j) {
+      if (!j || !j.cities) return;
+      ontarioUpdatedAt = j.updatedAt || null;
+      Object.keys(j.cities).forEach(function (slug) {
+        var c = j.cities[slug] || {};
+        DATA[slug] = {
+          city: c.city || (CITY_CENTRES[slug] ? CITY_CENTRES[slug].name : slug),
+          slug: slug,
+          updatedAt: c.updatedAt || j.updatedAt || null,
+          stations: c.stations || []
+        };
+      });
+      if (state.city === "route" || state.city === "all" || isOntarioSlug(state.city)) render();
+    })
+    .catch(function () { /* ontario.json may not exist yet — fail silently */ })
+    .then(function () { ontarioLoading = false; });
+}
 /* Auto-refresh: every hour while the app is open, and on resume when the data is ~1 h old. */
-setInterval(function () { loadLive(false); }, 60 * 60 * 1000);
+setInterval(function () { loadLive(false); loadOntario(); }, 60 * 60 * 1000);
 document.addEventListener("visibilitychange", function () {
-  if (!document.hidden && lastFetchMs && Date.now() - lastFetchMs > 55 * 60 * 1000) loadLive(false);
+  if (!document.hidden && lastFetchMs && Date.now() - lastFetchMs > 55 * 60 * 1000) { loadLive(false); loadOntario(); }
 });
 window.addEventListener("pageshow", function () {
-  if (lastFetchMs && Date.now() - lastFetchMs > 55 * 60 * 1000) loadLive(false);
+  if (lastFetchMs && Date.now() - lastFetchMs > 55 * 60 * 1000) { loadLive(false); loadOntario(); }
 });
 
 render();
 loadLive(false);
+loadOntario();
 </script>
 </body>
 </html>

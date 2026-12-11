@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Fetch Ontario prices from Cardog
         env:
-          CARDOG_API_KEY: ${{ secrets.CARDOG_API_KEY }}
+          CARDOG_API_KEY: ${{ secrets.GAS_PRICE }}
         run: python3 fetch_ontario.py
       - name: Commit ontario.json if changed
         run: |

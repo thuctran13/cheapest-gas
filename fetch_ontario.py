@@ -116,6 +116,16 @@ def map_station(raw):
                 prices[key] = cents
                 posted[key] = entry.get("postedAt")
                 posted[key + "_payment"] = entry.get("payment")
+    # Drop implausible prices instead of letting one bad community report
+    # top the cheapest list (e.g. Toronto Premium 147.9, only 1c over
+    # Regular, seen 2026-12-11). Premium normally runs well above Regular;
+    # a spread under 8c almost certainly means a mis-reported grade.
+    for key in prices:
+        if prices[key] is not None and not 80 <= prices[key] <= 300:
+            prices[key] = None
+    if (prices["r"] is not None and prices["p"] is not None
+            and prices["p"] < prices["r"] + 8):
+        prices["p"] = None
     if all(v is None for v in prices.values()):
         return None
     addr = raw.get("address") or {}
@@ -134,6 +144,29 @@ def map_station(raw):
     }
 
 
+def preserved_stations(centres):
+    """Existing stations outside every fetched centre's radius.
+
+    A partial run (default: Oshawa/Toronto only, 1 credit) must not wipe
+    the Montréal→Toronto corridor data fetched earlier; only the area
+    actually re-fetched is replaced.
+    """
+    try:
+        existing = json.loads(OUT.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    kept = []
+    for city in (existing.get("cities") or {}).values():
+        for station in city.get("stations") or []:
+            lat, lng = station.get("lat"), station.get("lng")
+            if not isinstance(lat, (int, float)) or not isinstance(lng, (int, float)):
+                continue
+            if all(hav_km(lat, lng, c_lat, c_lng) > radius
+                   for _, c_lat, c_lng, radius in centres):
+                kept.append(station)
+    return kept
+
+
 def main():
     api_key = os.environ.get("CARDOG_API_KEY", "").strip()
     if not api_key:
@@ -141,9 +174,10 @@ def main():
               file=sys.stderr)
         return 1
 
+    centres = selected_centres()
     seen = {}
     try:
-        for label, lat, lng, radius in selected_centres():
+        for label, lat, lng, radius in centres:
             raw_stations = fetch_centre(api_key, lat, lng, radius)
             print(f"{label}: {len(raw_stations)} stations returned")
             for raw in raw_stations:
@@ -163,9 +197,13 @@ def main():
               file=sys.stderr)
         return 1
 
+    kept = preserved_stations(centres)
+    if kept:
+        print(f"Preserving {len(kept)} stations outside the fetched area")
+
     cities = {slug: {"city": name, "stations": []}
               for slug, (name, _, _) in CITIES.items()}
-    for station in seen.values():
+    for station in list(seen.values()) + kept:
         slug = min(CITIES,
                    key=lambda s: hav_km(station["lat"], station["lng"],
                                         CITIES[s][1], CITIES[s][2]))
@@ -186,7 +224,7 @@ def main():
     tmp.replace(OUT)
     counts = ", ".join(f"{slug}={len(c['stations'])}"
                        for slug, c in cities.items())
-    print(f"Wrote {OUT.name}: {len(seen)} stations ({counts})")
+    print(f"Wrote {OUT.name}: {len(seen) + len(kept)} stations ({counts})")
     return 0
 
 

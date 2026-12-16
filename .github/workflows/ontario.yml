@@ -4,6 +4,15 @@ on:
   schedule:
     - cron: "0 11 */2 * *"
   workflow_dispatch:
+    inputs:
+      centres:
+        description: "Which centres to fetch (all = full Montreal-Toronto corridor, 3 credits)"
+        required: true
+        default: "toronto"
+        type: choice
+        options:
+          - toronto
+          - all
 
 permissions:
   contents: write
@@ -16,6 +25,7 @@ jobs:
       - name: Fetch Ontario prices from Cardog
         env:
           CARDOG_API_KEY: ${{ secrets.GAS_PRICE }}
+          FETCH_CENTRES: ${{ inputs.centres || 'toronto' }}
         run: python3 fetch_ontario.py
       - name: Commit ontario.json if changed
         run: |
